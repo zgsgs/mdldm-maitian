@@ -289,6 +289,10 @@ iPhone 桌面 / 锁屏常驻显示全平台粉丝、今日涨粉、最新一期�
 
 另外，Safari 里「分享 → 添加到主屏幕」可以把麦田当 App 用（全屏、带麦苗图标）。
 
+### 麦田卡（桌面小屏，可选）
+
+一块 ESP32-C3 小屏放在桌上常亮：全网粉丝、各平台涨粉、最新一期播放、站点注册和收入（收入页带按键密码），和手机小组件用同一个只读口令。固件、刷机和配网说明在 [`devices/maitian-card`](devices/maitian-card/)；最省事的是把那个目录丢给你的 Agent，说「照着 AGENT_INSTALL.md 帮我装麦田卡」。
+
 ## 数据和隐私
 
 - `config.json`、`data/`（数据库、日志）、`chrome-profile/`（各平台登录态）都不进 git。
@@ -311,7 +315,11 @@ iPhone 桌面 / 锁屏常驻显示全平台粉丝、今日涨粉、最新一期�
 
 <p align="center"><img src="docs/readme/qr-group.jpg" width="260" alt="微信群：麦当 mdldm 的麦田 8 群" /></p>
 
-> 微信群码 7 天有效（这张 12 月 16 日前可扫），我会定期换；扫不进去就提个 Issue 喊我一声。
+> 微信群码 7 天有效（这张 12 月 24 日前可扫），我会定期换；扫不进去就提个 Issue 喊我一声。
+
+### WayToBot 社区
+
+麦田也是 [WayToBot](https://waytobot.com/?utm_source=maitian&utm_medium=readme) 社区的开源工具之一。WayToBot 是一群在做 Personal Agent 的构建者，线上 Space、线下大会都在搞。想认识做 Bot、做 Agent 的朋友，可以来这边看看 👉 [waytobot.com](https://waytobot.com/?utm_source=maitian&utm_medium=readme)
 
 觉得有用就点个 ⭐ Star，这是我继续改下去的动力；遇到问题直接提 [Issue](https://github.com/CzzzzzzJ/mdldm-maitian/issues)。
 

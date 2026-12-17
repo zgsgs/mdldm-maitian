@@ -1,0 +1,2 @@
+idf_component_register(SRCS "main.c" "images.c" "f_cn13.c" "f_cn16.c" "f_cn18b.c" "f_num22.c" "f_num40.c" "f_num30.c" INCLUDE_DIRS "." REQUIRES esp_wifi esp_event esp_netif esp_http_client mbedtls nvs_flash json esp_adc esp_lcd esp_driver_spi esp_driver_ledc esp_driver_i2c esp_driver_usb_serial_jtag esp_timer esp_hw_support)
+target_compile_definitions(${COMPONENT_LIB} PRIVATE LV_LVGL_H_INCLUDE_SIMPLE)

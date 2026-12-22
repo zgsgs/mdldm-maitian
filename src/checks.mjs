@@ -4,6 +4,12 @@ import { SITE } from './site.mjs';
 
 const firstLine = (t) => t.split('\n')[0].trim();
 
+// X 选择器：旧版页面有 data-testid；2026-12 改版后没有 data-testid，发帖框是弹窗里的 textarea（第 48 期）
+const X_ME = `((document.querySelector('a[data-testid=AppTabBar_Profile_Link]')||document.querySelector('nav a[aria-label=Profile]')||{}).href||'')`;
+const X_POST = (first) => `(()=>{const k=${JSON.stringify(first)};const a=[...document.querySelectorAll('article')].find(a=>((a.querySelector('[data-testid=tweetText]')||a.querySelector('[lang]')||{}).innerText||'').trim().startsWith(k));if(!a)return null;const t=a.querySelector('time');if(t&&t.parentElement.href)return t.parentElement.href;const l=[...a.querySelectorAll('a[href*="/status/"]')].find(l=>/\\/status\\/\\d+$/.test(l.getAttribute('href')));return l?l.href:null})()`;
+const X_BOX = `(document.querySelector('[data-testid=tweetTextarea_0]')||document.querySelector('[role=dialog] textarea'))`;
+const X_BTN = `(document.querySelector('[data-testid=tweetButton]')||[...document.querySelectorAll('[role=dialog] button')].filter(b=>!b.getAttribute('aria-label')&&/^(Post|Schedule)(\\s|$)/.test(b.innerText.trim())).pop())`;
+
 // X：定时列表和个人主页里有没有这条
 export async function xExisting(text) {
   const first = firstLine(text);
@@ -14,17 +20,17 @@ export async function xExisting(text) {
   }, { wait: 2000 });
   if (scheduled.has) return { state: 'scheduled', detail: scheduled.when };
   const posted = await withTab('https://x.com/home', async (id) => {
-    const me = await evaluate(id, `(document.querySelector('a[data-testid=AppTabBar_Profile_Link]')||{}).href||''`);
+    const me = await evaluate(id, X_ME);
     if (!me) return null;
     await evaluate(id, `(location.href=${JSON.stringify(me)},1)`); await sleep(8000);
-    return evaluate(id, `(()=>{const a=[...document.querySelectorAll('article')].find(a=>((a.querySelector('[data-testid=tweetText]')||{}).innerText||'').trim().startsWith(${JSON.stringify(first)}));if(!a)return null;const t=a.querySelector('time');return t&&t.parentElement.href})()`);
+    return evaluate(id, X_POST(first));
   });
   return posted ? { state: 'published', detail: posted, url: posted } : null;
 }
 
 // X：视频处理完后核对文案和定时，点一次 Schedule，再去定时列表确认
 export async function xSubmit(tabId, text, scheduleIso) {
-  const BOX = `document.querySelector('[data-testid=tweetTextarea_0]')`, BTN = `document.querySelector('[data-testid=tweetButton]')`;
+  const BOX = X_BOX, BTN = X_BTN;
   for (let i = 0; i < 180; i++) {   // 最多等 30 分钟（视频处理）
     const s = await evaluate(tabId, `(()=>{const b=${BTN};return {box:!!${BOX},dlg:/compose\\/post/.test(location.href),ok:!!b&&b.getAttribute('aria-disabled')!=='true'&&!b.disabled}})()`).catch(() => null);
     if (s && (!s.box || !s.dlg)) return { ok: false, reason: 'X 发帖框不见了（页面被关或跳走），要重建' };
@@ -32,7 +38,7 @@ export async function xSubmit(tabId, text, scheduleIso) {
     if (i === 179) return { ok: false, reason: 'X 视频处理超过 30 分钟，按钮一直不可点' };
     await sleep(10000);
   }
-  const got = await evaluate(tabId, `${BOX}.innerText`);
+  const got = await evaluate(tabId, `(()=>{const b=${BOX};return b.value!=null?b.value:b.innerText})()`);
   if (got.replace(/\s+/g, '') !== text.replace(/\s+/g, '')) return { ok: false, reason: 'X 发帖框里的文案和 publish.json 不一致' };
   if (scheduleIso) {
     const d = new Date(scheduleIso), tz = { timeZone: 'Asia/Shanghai' };
@@ -41,7 +47,7 @@ export async function xSubmit(tabId, text, scheduleIso) {
     const sched = await evaluate(tabId, `(document.body.innerText.match(/Will send on[^\\n]*/)||[''])[0]`);
     if (!sched.includes(day) || !sched.includes(hm)) return { ok: false, reason: `X 定时不对：页面是「${sched || '没设'}」，应该是 ${day} ${hm}` };
     const label = await evaluate(tabId, `${BTN}.innerText.trim()`);
-    if (label !== 'Schedule') return { ok: false, reason: `X 按钮是「${label}」不是 Schedule，没点` };
+    if (!/(^|\s)Schedule$/.test(label)) return { ok: false, reason: `X 按钮是「${label}」不是 Schedule，没点` };
   }
   await evaluate(tabId, `${BTN}.click()`);
   await sleep(6000);
@@ -80,7 +86,12 @@ export async function ytSubmit(tabId, title, scheduleIso) {
   }
   const btn = await evaluate(tabId, `(()=>{const b=${D}.querySelector('#done-button');return b?b.innerText.trim()+'|'+(b.hasAttribute('disabled')||b.getAttribute('aria-disabled')==='true'):''})()`);
   const want = scheduleIso ? '预定' : '发布';
-  if (btn !== `${want}|false`) return { ok: false, reason: `YouTube 提交按钮状态是「${btn}」，不是可点的「${want}」，没点` };
+  if (btn !== `${want}|false`) {
+    // 第 48 期：按钮是「保存」但视频其实已经公开了。先看 Studio 列表，确实已公开 / 已定时就记下来，不算失败
+    const rows = await ytRows(title).catch(() => null);
+    if (rows && rows.length === 1 && /已安排|定时|首播|公开/.test(rows[0]) && !/草稿|待处理|不公开|私享/.test(rows[0])) return { ok: true, state: /已安排|定时|首播/.test(rows[0]) && scheduleIso ? 'scheduled' : 'published', detail: `${rows[0].replace(/ https:\S+/, '')}（提交按钮是「${btn}」，Studio 列表核对）`, url: (rows[0].match(/https:\S+/) || [])[0] };
+    return { ok: false, reason: `YouTube 提交按钮状态是「${btn}」，不是可点的「${want}」，没点；Studio 里是「${rows ? rows.join(' / ') : '没读到'}」` };
+  }
   await evaluate(tabId, `${D}.querySelector('#done-button').click()`);
   await sleep(8000);
   const text = await evaluate(tabId, `document.body.innerText`).catch(() => '');
